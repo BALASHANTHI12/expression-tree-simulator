@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expression Tree Interactive Simulator</title>
+<style>
+:root{--navy:#21184f;--purple:#5b4baf;--lav:#eeeaff;--ink:#25233a;--muted:#6d6a80;--line:#e5e2f0;--bg:#f7f6fb;--green:#16865b;--red:#c44848}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#21184f,#51419b);color:white;padding:25px 5vw 23px}
+header h1{margin:0 0 7px;font-size:clamp(23px,3vw,34px)}header p{margin:0;color:#e3defe;font-size:14px}
+main{max-width:1200px;margin:22px auto;padding:0 18px 38px}
+.panel{background:white;border:1px solid var(--line);border-radius:15px;padding:19px;margin-bottom:17px;box-shadow:0 4px 18px #2a1d5a0a}
+h2{font-size:17px;margin:0 0 14px;color:var(--navy)}label{font-weight:650;font-size:13px;display:block;margin-bottom:7px}
+.inputrow{display:flex;gap:9px;flex-wrap:wrap}.inputrow input{flex:1;min-width:230px}
+input,select{border:1px solid #d8d4e6;border-radius:9px;padding:11px 12px;font-size:14px;color:var(--ink);background:#fff;outline:none}
+input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px #5b4baf18}
+button{border:0;border-radius:9px;padding:11px 16px;font-weight:650;font-size:13px;cursor:pointer;transition:.15s}
+button:hover{transform:translateY(-1px);filter:brightness(.97)}
+.primary{background:var(--purple);color:white}.secondary{background:var(--lav);color:var(--navy)}.ghost{background:#f2f1f6;color:#4b4860}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.samples{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;align-items:center}.samples span{font-size:12px;color:var(--muted);font-weight:650}
+.sample{padding:7px 10px;background:#f4f2fb;color:#50438f;font-size:12px}
+.hint{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}
+.error{color:var(--red);font-size:13px;margin-top:10px;min-height:16px}.success{color:var(--green)}
+.grid{display:grid;grid-template-columns:1.25fr .75fr;gap:17px}
+.treebox{min-height:320px;overflow:auto;border:1px dashed #d9d4e9;border-radius:12px;background:linear-gradient(#fff,#fcfbff);display:flex;align-items:center;justify-content:center;padding:14px}
+#treeSvg{min-width:100%;height:auto;display:block}.empty{color:#9995aa;font-size:14px;text-align:center}
+.node circle{fill:#eeeaff;stroke:#6655b7;stroke-width:2}.node text{font-size:15px;font-weight:700;fill:#292345;text-anchor:middle;dominant-baseline:central}.node.operator circle{fill:#5949a6;stroke:#443582}.node.operator text{fill:white}.edge{stroke:#aaa3c8;stroke-width:2}
+.resultline{padding:10px 12px;background:#f7f6fb;border-radius:9px;margin:8px 0;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.resultline strong{display:block;color:#625b7a;font-size:11px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}.tab{background:#f1eff8;color:#514b6c}.tab.active{background:var(--navy);color:white}
+#traversalOutput{font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.steps{display:flex;gap:7px;flex-wrap:wrap}.stepchip{background:#f0edfa;border:1px solid #ddd6f4;color:#493b8c;border-radius:8px;padding:7px 10px;font-weight:650;font-size:13px}.stepchip.current{background:#5949a6;color:white}
+footer{text-align:center;color:#88839b;font-size:11px;padding:10px}
+@media(max-width:780px){.grid{grid-template-columns:1fr}.treebox{min-height:250px}header{padding-left:20px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Expression Tree Interactive Simulator</h1>
+  <p>Learn expression conversion, binary tree construction, traversals and evaluation.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>1. Enter an expression</h2>
+    <label for="expression">Expression</label>
+    <div class="inputrow">
+      <input id="expression" value="(A+B)*(C-D)" placeholder="Example: (A+B)*(C-D)" autocomplete="off">
+      <select id="inputType" aria-label="Expression type">
+        <option value="infix">Infix expression</option>
+        <option value="postfix">Postfix expression</option>
+      </select>
+      <button class="primary" id="buildBtn">Build Expression Tree</button>
+    </div>
+    <div class="samples">
+      <span>TRY:</span>
+      <button class="sample" data-exp="(A+B)*(C-D)" data-type="infix">(A+B)*(C-D)</button>
+      <button class="sample" data-exp="A+B*C" data-type="infix">A+B*C</button>
+      <button class="sample" data-exp="(12+8)/4" data-type="infix">(12+8)/4</button>
+      <button class="sample" data-exp="AB+C*" data-type="postfix">AB+C*</button>
+    </div>
+    <p class="hint">Supported operators: +, −, *, /, ^ and parentheses. Use letters (A, B, C) or numbers (12, 3.5). For multi-character operands, separate tokens with spaces in postfix input.</p>
+    <div id="message" class="error" role="status"></div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>2. Expression Tree</h2>
+      <div class="treebox" id="treeArea"><div class="empty">Enter an expression and select “Build Expression Tree”.</div></div>
+      <div class="controls">
+        <button class="secondary" id="stepBtn" disabled>Show next construction step</button>
+        <button class="ghost" id="showAllBtn" disabled>Show complete tree</button>
+        <button class="ghost" id="resetBtn">Reset</button>
+      </div>
+      <p class="hint" id="stepStatus">Construction steps will appear here.</p>
+    </section>
+
+    <section class="panel">
+      <h2>3. Expression details</h2>
+      <div class="resultline"><strong>Infix</strong><span id="infixOut">—</span></div>
+      <div class="resultline"><strong>Postfix</strong><span id="postfixOut">—</span></div>
+      <div class="resultline"><strong>Prefix</strong><span id="prefixOut">—</span></div>
+      <div class="resultline"><strong>Evaluation</strong><span id="evalOut">Enter numeric operands to evaluate.</span></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>4. Tree traversals</h2>
+    <div class="tabs">
+      <button class="tab active" data-traversal="preorder">Preorder</button>
+      <button class="tab" data-traversal="inorder">Inorder</button>
+      <button class="tab" data-traversal="postorder">Postorder</button>
+    </div>
+    <div id="traversalOutput">Traversal output will appear here after building the tree.</div>
+  </section>
+
+  <section class="panel">
+    <h2>5. Construction using postfix</h2>
+    <p class="hint" style="margin-top:-5px">Each operand creates a node. Each operator combines the top two trees: the first popped tree becomes the right child and the second popped tree becomes the left child.</p>
+    <div id="steps" class="steps"><span class="hint">Build a tree to see the steps.</span></div>
+  </section>
+  <footer>Expression Tree Interactive Simulator · Data Structures Learning Resource</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let root = null, steps = [], stepIndex = 0, currentTraversal = 'preorder';
+const operators = new Set(['+','-','*','/','^']);
+const precedence = {'+':1,'-':1,'*':2,'/':2,'^':3};
+const isOperator = t => operators.has(t);
+function tokenize(s){
+  const out=[]; let i=0;
+  while(i<s.length){
+    if(/\s/.test(s[i])){i++;continue;}
+    if(/[0-9.]/.test(s[i])){
+      let start=i, dots=0;
+      while(i<s.length && /[0-9.]/.test(s[i])){if(s[i]==='.')dots++;i++;}
+      const n=s.slice(start,i); if(dots>1 || n==='.') throw Error('Invalid number: '+n); out.push(n); continue;
+    }
+    if(/[A-Za-z_]/.test(s[i])){
+      let start=i++; while(i<s.length && /[A-Za-z0-9_]/.test(s[i]))i++;
+      out.push(s.slice(start,i)); continue;
+    }
+    if('+-*/^()'.includes(s[i])){out.push(s[i++]);continue;}
+    throw Error('Invalid character: '+s[i]);
+  }
+  if(!out.length) throw Error('Please enter an expression.');
+  return out;
+}
+function toPostfix(tokens){
+  const output=[], stack=[]; let expectOperand=true;
+  for(const t of tokens){
+    if(t==='('){if(!expectOperand)throw Error('Missing operator before (');stack.push(t);expectOperand=true;}
+    else if(t===')'){
+      if(expectOperand)throw Error('Missing operand before )');
+      while(stack.length && stack.at(-1)!=='(')output.push(stack.pop());
+      if(!stack.length)throw Error('Mismatched parentheses.');
+      stack.pop();expectOperand=false;
+    } else if(isOperator(t)){
+      if(expectOperand)throw Error('Missing operand before '+t);
+      while(stack.length && isOperator(stack.at(-1)) &&
+        (precedence[stack.at(-1)]>precedence[t] || (precedence[stack.at(-1)]===precedence[t] && t!=='^'))) output.push(stack.pop());
+      stack.push(t);expectOperand=true;
+    } else {
+      if(!expectOperand)throw Error('Missing operator before '+t);
+      output.push(t);expectOperand=false;
+    }
+  }
+  if(expectOperand)throw Error('Expression cannot end with an operator.');
+  while(stack.length){const t=stack.pop();if(t==='(')throw Error('Mismatched parentheses.');output.push(t);}
+  return output;
+}
+function parsePostfix(tokens){
+  const stack=[], localSteps=[];
+  for(const t of tokens){
+    if(isOperator(t)){
+      if(stack.length<2)throw Error('Invalid postfix expression: operator '+t+' needs two operands.');
+      const right=stack.pop(), left=stack.pop();
+      const node={value:t,left,right}; stack.push(node);
+      localSteps.push({token:t,description:`Operator ${t}: combine ${left.value} and ${right.value}.`,snapshot:cloneTree(node)});
+    }else{
+      const node={value:t,left:null,right:null};stack.push(node);
+      localSteps.push({token:t,description:`Operand ${t}: create a leaf node.`,snapshot:cloneTree(node)});
+    }
+  }
+  if(stack.length!==1)throw Error('Invalid postfix expression: extra operands or missing operators.');
+  return {root:stack[0],steps:localSteps};
+}
+function cloneTree(n){return n?{value:n.value,left:cloneTree(n.left),right:cloneTree(n.right)}:null;}
+function traverse(n,order,out=[]){if(!n)return out;if(order==='preorder')out.push(n.value);traverse(n.left,order,out);if(order==='inorder')out.push(n.value);traverse(n.right,order,out);if(order==='postorder')out.push(n.value);return out;}
+function renderTree(n){
+  if(!n){$('treeArea').innerHTML='<div class="empty">No tree to display.</div>';return;}
+  const positions=new Map();let maxDepth=0, leafCount=0;
+  function measure(node,depth=0){if(!node)return;maxDepth=Math.max(maxDepth,depth);if(!node.left&&!node.right)leafCount++;measure(node.left,depth+1);measure(node.right,depth+1);}
+  measure(n);
+  let idx=0;function place(node,depth=0){if(!node)return;place(node.left,depth+1);positions.set(node,{x:++idx*65,y:depth*82+35});place(node.right,depth+1);}
+  place(n);
+  const width=Math.max(220,(idx+1)*65),height=(maxDepth+1)*82+25;
+  let lines='',nodes='';
+  function draw(node){if(!node)return;const p=positions.get(node);for(const child of [node.left,node.right])if(child){const q=positions.get(child);lines+=`<line class="edge" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;}
+    draw(node.left);draw(node.right);
+    const cls=isOperator(node.value)?'node operator':'node';
+    nodes+=`<g class="${cls}"><circle cx="${p.x}" cy="${p.y}" r="21"/><text x="${p.x}" y="${p.y}">${escapeHtml(node.value)}</text></g>`;
+  }draw(n);
+  $('treeArea').innerHTML=`<svg id="treeSvg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Expression tree">${lines}${nodes}</svg>`;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function infixFromTree(n){if(!n)return '';if(!n.left&&!n.right)return n.value;return `(${infixFromTree(n.left)}${n.value}${infixFromTree(n.right)})`;}
+function evaluate(n){
+  if(!n.left&&!n.right){if(!/^-?(?:\d+\.?\d*|\.\d+)$/.test(n.value))throw Error('Cannot evaluate: replace variable '+n.value+' with a number.');return Number(n.value);}
+  const a=evaluate(n.left),b=evaluate(n.right);switch(n.value){case '+':return a+b;case '-':return a-b;case '*':return a*b;case '/':if(b===0)throw Error('Division by zero.');return a/b;case '^':return a**b;}
+}
+function updateTraversal(){if(!root)return;$('traversalOutput').innerHTML=`<strong>${currentTraversal[0].toUpperCase()+currentTraversal.slice(1)}:</strong> ${traverse(root,currentTraversal).map(escapeHtml).join(' → ')}`;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.traversal===currentTraversal));}
+function build(){
+  try{
+    $('message').textContent='';const raw=$('expression').value.trim(),type=$('inputType').value;
+    const tokens=type==='infix'?tokenize(raw):raw.split(/\s+/).filter(Boolean);
+    if(type==='postfix' && tokens.some(t=>t.length>1 && !isOperator(t)) && !/\s/.test(raw))throw Error('For multi-character postfix operands, separate tokens with spaces (example: 12 8 +).');
+    const postfix=type==='infix'?toPostfix(tokens):tokens;
+    const parsed=parsePostfix(postfix);root=parsed.root;steps=parsed.steps;stepIndex=0;
+    $('infixOut').textContent=type==='infix'?raw:infixFromTree(root);
+    $('postfixOut').textContent=postfix.join(' ');
+    $('prefixOut').textContent=traverse(root,'preorder').join(' ');
+    try{$('evalOut').textContent=String(Number(evaluate(root).toFixed(8)));}catch(e){$('evalOut').textContent=e.message;}
+    renderTree(root);updateTraversal();renderSteps();
+    $('stepBtn').disabled=false;$('showAllBtn').disabled=false;
+    $('stepStatus').textContent='Complete tree displayed. Use “Show next construction step” to replay the construction.';
+  }catch(e){$('message').textContent=e.message;root=null;$('treeArea').innerHTML='<div class="empty">Please correct the expression and try again.</div>';}
+}
+function renderSteps(){const box=$('steps');box.innerHTML='';steps.forEach((s,i)=>{const el=document.createElement('span');el.className='stepchip'+(i===stepIndex-1?' current':'');el.textContent=(i+1)+'. '+s.token;el.title=s.description;box.appendChild(el);});}
+$('buildBtn').addEventListener('click',build);
+$('expression').addEventListener('keydown',e=>{if(e.key==='Enter')build();});
+document.querySelectorAll('.sample').forEach(b=>b.addEventListener('click',()=>{$('expression').value=b.dataset.exp;$('inputType').value=b.dataset.type;build();}));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{currentTraversal=b.dataset.traversal;updateTraversal();}));
+$('stepBtn').addEventListener('click',()=>{if(!steps.length)return;if(stepIndex>=steps.length)stepIndex=0;stepIndex++;renderTree(steps[stepIndex-1].snapshot);renderSteps();$('stepStatus').textContent=`Step ${stepIndex} of ${steps.length}: ${steps[stepIndex-1].description}`;});
+$('showAllBtn').addEventListener('click',()=>{if(root)renderTree(root);stepIndex=steps.length;renderSteps();$('stepStatus').textContent='All construction steps completed.';});
+$('resetBtn').addEventListener('click',()=>{root=null;steps=[];stepIndex=0;$('expression').value='';$('message').textContent='';$('treeArea').innerHTML='<div class="empty">Enter an expression and select “Build Expression Tree”.</div>';['infixOut','postfixOut','prefixOut'].forEach(id=>$(id).textContent='—');$('evalOut').textContent='Enter numeric operands to evaluate.';$('traversalOutput').textContent='Traversal output will appear here after building the tree.';$('steps').innerHTML='<span class="hint">Build a tree to see the steps.</span>';$('stepBtn').disabled=true;$('showAllBtn').disabled=true;$('stepStatus').textContent='Construction steps will appear here.';});
+build();
+</script>
+</body>
+</html>
